@@ -1,0 +1,47 @@
+name: TradeBridge iOS unsigned build
+on:
+  push:
+    branches: [tradebridge-ios-v1]
+    paths: ['tradebridge-ios/**', '.github/workflows/tradebridge-ios-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | sort -V | tail -1)"
+          if [[ -z "$XCODE" ]]; then
+            XCODE="$(xcode-select -p | sed 's|/Contents/Developer$||')"
+          fi
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          [[ "${SDK%%.*}" -ge 26 ]] || { echo "Xcode 26 / iOS 26 SDK required"; exit 1; }
+      - name: Prepare icon
+        working-directory: tradebridge-ios
+        run: bash scripts/prepare-assets.sh
+      - name: Test gross pay calculation
+        working-directory: tradebridge-ios
+        run: |
+          swiftc TradeBridgeUS/PayMath.swift Tests/PayMathTests.swift -o /tmp/tradebridge-pay-test
+          /tmp/tradebridge-pay-test
+      - name: Build unsigned iPhone simulator app
+        working-directory: tradebridge-ios
+        run: |
+          set -o pipefail
+          xcodebuild -project TradeBridgeUS.xcodeproj -scheme TradeBridgeUS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Bundle simulator build
+        working-directory: tradebridge-ios
+        run: ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/TradeBridgeUS.app TradeBridgeUS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeBridgeUS-iOS-Simulator-UNSIGNED
+          path: tradebridge-ios/TradeBridgeUS-Simulator.zip
+          if-no-files-found: error
