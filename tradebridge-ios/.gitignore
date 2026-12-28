@@ -1,0 +1,7 @@
+TradeBridgeUS/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.xcuserstate
+xcuserdata/
